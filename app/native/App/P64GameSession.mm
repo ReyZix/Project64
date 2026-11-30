@@ -218,8 +218,17 @@ typedef NS_ENUM(NSInteger, P64MoveOrigin) { P64MoveScreen, P64MoveBoard, P64Move
     _bridge.gantryUpdate = ^(P64GantryStatus status) {
         P64GameSession *s = weakSelf; if (!s || generation != s->_hardwareGeneration || !s->_running) return;
         s.gantry = status;
-        if (s->_motionAwaiting && (status == P64GantryMoving || status == P64GantryHoming)) s->_motionObserved = YES;
-        if (s->_motionAwaiting && status == P64GantryIdle && s->_motionObserved) { s->_motionAwaiting = NO; ++s->_motionID; }
+        if (s->_motionAwaiting && status == P64GantryMoving) s->_motionObserved = YES;
+        if (s->_motionAwaiting && status == P64GantryError && s.transport == P64TransportBLE) {
+            s->_motionAwaiting = NO; ++s->_motionID;
+            s->_deliveryPaused = YES;
+            s.alignmentRequired = YES;
+            s.errorText = @"The gantry reported an error. Check the ESP32 serial log and the physical board.";
+        }
+        if (s->_motionAwaiting && status == P64GantryIdle && s->_motionObserved) {
+            s->_motionAwaiting = NO; ++s->_motionID;
+            if (s.transport == P64TransportBLE && !s->_writing) [s finishDelivery];
+        }
         if (status == P64GantryIdle) { [s drainDelivery]; [s reconcileRemote]; [s maybeStartEngine]; }
         [s notify];
     };
@@ -261,6 +270,7 @@ typedef NS_ENUM(NSInteger, P64MoveOrigin) { P64MoveScreen, P64MoveBoard, P64Move
     _engine->cancel(); self.thinking = NO;
     if (_pendingMove || _writing) { _deliveryPaused = YES; self.errorText = @"Disconnected. Check the board before retrying."; }
     if (_writing && self.transport != P64TransportMock) self.alignmentRequired = YES;
+    if (_motionAwaiting && self.transport != P64TransportMock) self.alignmentRequired = YES;
     _writing = NO; [self clearSelection];
     [_bridge disconnect]; self.connection = P64ConnectionDisconnected;
     [self bindBridge]; [self notify];
@@ -408,6 +418,12 @@ typedef NS_ENUM(NSInteger, P64MoveOrigin) { P64MoveScreen, P64MoveBoard, P64Move
     _pendingMove = [uci copy]; _pendingOrigin = origin; _deliveryPaused = NO;
     [self drainDelivery]; [self notify];
 }
+- (void)finishDelivery {
+    if (!_pendingMove || _deliveryPaused || self.alignmentRequired) return;
+    NSString *uci = _pendingMove;
+    _pendingMove = nil;
+    [self commitMove:uci]; [self reconcileRemote]; [self maybeStartEngine]; [self notify];
+}
 - (void)drainDelivery {
     [self updateClocks];
     if (!_running || _halted || !_pendingMove || _writing || _motionAwaiting || _deliveryPaused || self.alignmentRequired || self.connection != P64ConnectionConnected || self.gantry != P64GantryIdle) return;
@@ -418,7 +434,8 @@ typedef NS_ENUM(NSInteger, P64MoveOrigin) { P64MoveScreen, P64MoveBoard, P64Move
     _motionAwaiting = YES; _motionObserved = NO;
     const NSUInteger motion = ++_motionID;
     __weak P64GameSession *weakSelf = self;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    const int64_t timeout = self.transport == P64TransportBLE ? 180 : 15;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, timeout * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         P64GameSession *s = weakSelf;
         if (!s || motion != s->_motionID || !s->_motionAwaiting) return;
         s.errorText = @"Board completion was not confirmed. Check its position before continuing.";
@@ -435,13 +452,16 @@ typedef NS_ENUM(NSInteger, P64MoveOrigin) { P64MoveScreen, P64MoveBoard, P64Move
             else s.alignmentRequired = YES;
             [s notify]; return;
         }
+        if (s.transport == P64TransportBLE) {
+            if (!s->_motionAwaiting) [s finishDelivery];
+            [s notify]; return;
+        }
         if (s.mode != P64GameModeOnline && (s.whiteClock <= 0 || s.blackClock <= 0)) {
             s->_pendingMove = nil;
             if (s.transport != P64TransportMock) s.alignmentRequired = YES;
             s.errorText = @"Time expired while the board command was pending."; [s notify]; return;
         }
-        s->_pendingMove = nil;
-        [s commitMove:uci]; [s reconcileRemote]; [s maybeStartEngine]; [s notify];
+        [s finishDelivery];
     }];
 }
 - (void)maybeStartEngine {

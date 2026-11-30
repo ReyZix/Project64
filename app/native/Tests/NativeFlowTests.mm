@@ -75,11 +75,68 @@ static void Pump(NSTimeInterval duration) {
 @end
 
 static NSDictionary *State(NSString *moves) { return @{@"type":@"gameState", @"moves":moves, @"status":@"started", @"wtime":@600000, @"btime":@600000}; }
+@interface TestBLEGameSession : P64GameSession
+@end
+@implementation TestBLEGameSession
+- (P64Transport)transport { return P64TransportBLE; }
+@end
+
+static void TestBLEMotion(NSURL *base, NSString *directory) {
+    TestHardwareBridge *bridge = [TestHardwareBridge new];
+    TestBLEGameSession *session = [[TestBLEGameSession alloc] initWithBridge:bridge engineDirectory:directory lichessBaseURL:base];
+    [session setGameMode:P64GameModePassAndPlay];
+    [session start];
+
+    NSString *initial = session.fen;
+    bridge.suppressMotion = YES;
+    [session playUCI:@"e2e3"];
+    bridge.gantryUpdate(P64GantryIdle);
+    Check([session.fen isEqual:initial] && session.inputLocked, @"BLE write or stale Idle committed a move");
+    Wait(^BOOL{ return !session.inputLocked; }, @"BLE motion completion did not unlock input");
+    Check([session.lastMoveTo isEqual:@"e3"], @"BLE completion did not commit the move");
+
+    NSString *afterFirstMove = session.fen;
+    bridge.holdWrites = YES;
+    [session playUCI:@"e7e5"];
+    bridge.gantryUpdate(P64GantryIdle);
+    Check([session.fen isEqual:afterFirstMove] && session.inputLocked, @"BLE completion skipped a pending write acknowledgement");
+    [bridge finishHeldWrite];
+    Check([session.lastMoveTo isEqual:@"e5"], @"BLE completion before acknowledgement was lost");
+
+    NSString *beforeFault = session.fen;
+    [session playUCI:@"g1f3"];
+    bridge.gantryUpdate(P64GantryError);
+    [bridge finishHeldWrite];
+    Check([session.fen isEqual:beforeFault] && session.alignmentRequired && session.inputLocked,
+          @"BLE fault committed a move or permitted another move");
+    [session stop];
+}
+
+static void TestLichessBoardRoundTrip(NSURL *base, NSString *directory) {
+    TestHardwareBridge *bridge = [TestHardwareBridge new];
+    TestBLEGameSession *session = [[TestBLEGameSession alloc] initWithBridge:bridge engineDirectory:directory lichessBaseURL:base];
+    [session start];
+    [session setGameMode:P64GameModeOnline];
+    [session loginWithToken:@"test-token"];
+    Wait(^BOOL{ return [session.onlinePhase isEqual:@"LOBBY"]; }, @"demo online login failed");
+    [session handleAccountEvent:@{@"type":@"gameStart", @"game":@{@"gameId":@"ble-demo", @"color":@"black"}}];
+    Wait(^BOOL{ return !session.inputLocked && [session.lastMoveTo isEqual:@"e4"]; },
+         @"White's streamed move did not complete over simulated BLE");
+    Check([bridge.sentMoves isEqual:@[@"e2e4"]], @"White's streamed move was not sent once");
+    [bridge emitBoard:@"e7e5"];
+    Wait(^BOOL{ return [session.lastMoveTo isEqual:@"e5"]; }, @"Black's sensor move did not commit after the online request");
+    [session handleGameEvent:State(@"e2e4 e7e5")];
+    Check([bridge.sentMoves isEqual:@[@"e2e4"]], @"Black's sensor move was echoed to the gantry");
+    [session stop];
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         Check(argc == 3, @"usage: NativeFlowTests baseURL engineDirectory");
         NSURL *base = [NSURL URLWithString:[NSString stringWithUTF8String:argv[1]]];
         NSString *directory = [NSString stringWithUTF8String:argv[2]];
+        TestBLEMotion(base, directory);
+        TestLichessBoardRoundTrip(base, directory);
         TestHardwareBridge *bridge = [TestHardwareBridge new];
         P64GameSession *session = [[P64GameSession alloc] initWithBridge:bridge engineDirectory:directory lichessBaseURL:base];
         [session setGameMode:P64GameModePassAndPlay];

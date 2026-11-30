@@ -202,8 +202,8 @@ CMakeFiles/Project64Services.dir/clean:
 # Target rules for target CMakeFiles/Project64Session.dir
 
 # All Build rule for target.
-CMakeFiles/Project64Session.dir/all: CMakeFiles/Project64Stockfish.dir/all
 CMakeFiles/Project64Session.dir/all: CMakeFiles/Project64Chess.dir/all
+CMakeFiles/Project64Session.dir/all: CMakeFiles/Project64Stockfish.dir/all
 CMakeFiles/Project64Session.dir/all: CMakeFiles/Project64Services.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Project64Session.dir/build.make CMakeFiles/Project64Session.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Project64Session.dir/build.make CMakeFiles/Project64Session.dir/build
@@ -300,8 +300,8 @@ CMakeFiles/OnlineFlowTests.dir/clean:
 # Target rules for target CMakeFiles/NativeFlowTests.dir
 
 # All Build rule for target.
-CMakeFiles/NativeFlowTests.dir/all: CMakeFiles/Project64Stockfish.dir/all
 CMakeFiles/NativeFlowTests.dir/all: CMakeFiles/Project64Chess.dir/all
+CMakeFiles/NativeFlowTests.dir/all: CMakeFiles/Project64Stockfish.dir/all
 CMakeFiles/NativeFlowTests.dir/all: CMakeFiles/Project64Services.dir/all
 CMakeFiles/NativeFlowTests.dir/all: CMakeFiles/Project64Session.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/NativeFlowTests.dir/build.make CMakeFiles/NativeFlowTests.dir/depend
@@ -367,8 +367,8 @@ CMakeFiles/ChessGameTests.dir/clean:
 # Target rules for target CMakeFiles/StockfishTests.dir
 
 # All Build rule for target.
-CMakeFiles/StockfishTests.dir/all: CMakeFiles/Project64Stockfish.dir/all
 CMakeFiles/StockfishTests.dir/all: CMakeFiles/Project64Chess.dir/all
+CMakeFiles/StockfishTests.dir/all: CMakeFiles/Project64Stockfish.dir/all
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/StockfishTests.dir/build.make CMakeFiles/StockfishTests.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/StockfishTests.dir/build.make CMakeFiles/StockfishTests.dir/build
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/Users/thoth/Classes/cen4907c/Project64/build/CMakeFiles --progress-num=41,42 "Built target StockfishTests"

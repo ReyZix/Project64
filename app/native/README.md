@@ -97,8 +97,8 @@ Stockfish and Online modes, board transport/target, and engine skill 0–20.
 For the ESP32, select **Bluetooth**, leave target `Project64` (or enter the
 advertised name/peripheral identifier), and Connect on a physical iPhone.
 The GATT contract is unchanged: CB00 service; CB01 board; CB02 move; CB03 status;
-CB04 command. Home=1, emergency stop=2, reboot=3. Firmware must report
-Moving/Homing followed by Idle: a successful write alone never unlocks the board.
+CB04 command. Home=1, emergency stop=2, reboot=3. A chess move must report
+Moving followed by Idle before the game unlocks the board.
 Unknown status codes lock the game as Error.
 
 For Wi-Fi, enter a bare IPv4 address or hostname, such as `192.168.4.1`.
@@ -122,15 +122,19 @@ results, and returning to the lobby. Only standard chess is supported. Stockfish
 is never used to select moves in Online mode.
 
 Lichess must accept a screen move before hardware receives it. Opponent moves
-wait for connected, idle hardware and only update the displayed position after
-the transport accepts the write. A failed move stays pending for **Retry**;
-repeated stream updates do not send it twice. Sensor moves made by hand are
+wait for connected, idle hardware. For Bluetooth, the displayed position updates
+after the write succeeds and the ESP32 reports Moving followed by Idle. For
+Wi-Fi and Mock, it updates when the transport accepts the write. A failed move
+stays pending for **Retry** after the board position is confirmed.
+Repeated stream updates do not send it twice. Sensor moves made by hand are
 never echoed back to the gantry. Sensors are ignored until the board's motion
 finishes, including the gap between write acknowledgement and motion status.
 Emergency stop pauses further deliveries until an explicit **Retry**. Position
 rebuilds, interrupted motion, and switching to a real board can require
 manual alignment with the displayed position. **Board aligned — continue**
-acknowledges that reconciliation; the app does not reposition every piece itself.
+acknowledges that reconciliation. See the
+[gantry firmware setup](../../hardware/firmware/Project64_Gantry/README.md)
+for initial alignment, calibration, and recovery with the physical board.
 
 Local clocks use elapsed monotonic time. Online clocks follow server snapshots
 and interpolate locally; only Lichess decides an online result. Returning home

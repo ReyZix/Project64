@@ -123,7 +123,7 @@ for (const auto& c : cmds) {
 }
 ```
 
-`planMove` updates `pieces` (squares and sub-square positions) as it plans, so the state stays consistent between moves. It returns an empty list if no piece is on `move.from`.
+`planMove` updates `pieces` (squares and sub-square positions) as it plans, so the state stays consistent between moves. It returns an empty list and leaves the original position unchanged if it cannot plan the full move.
 
 `MoveRequest` fields: `from`, `to`, `isCapture`, `capturedSquare`, `isPromotion`, `promotionType`, `isCastling`, `rookFrom`, `rookTo`.
 
@@ -139,5 +139,5 @@ g++ -std=c++17 -c movement_algorithm\firmware\movement_planner.cpp -o movement_p
 
 - The planner does not validate chess legality. The simulator includes a rules engine that only allows legal moves; firmware needs its own rules engine (or the host app) in front of `planMove`.
 - Nudging is a single pass: pieces already at an edge, or crowded neighbors, may leave less clearance than expected.
-- Firmware promotion needs the desired piece to already be in the reserve columns, otherwise the delivery step is skipped. The simulator starts with one extra queen per side; selecting another promotion type creates the replacement piece when needed.
+- Firmware promotion needs the desired piece to already be in the reserve columns, otherwise the planner rejects the move. The simulator starts with one extra queen per side; selecting another promotion type creates the replacement piece when needed.
 - Coordinates are in square units. Convert to mm (`× squareSizeMm`) and to motor steps in your motion layer.

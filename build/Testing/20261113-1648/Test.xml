@@ -7,8 +7,8 @@
 	CompilerVersion=""
 	OSName="macOS"
 	Hostname="lorenzos-MacBook-Pro.local"
-	OSRelease="26.7.1"
-	OSVersion="25G241"
+	OSRelease="27.2.1"
+	OSVersion="26B131"
 	OSPlatform="arm64"
 	Is64Bits="1"
 	VendorString="Apple"
@@ -19,17 +19,17 @@
 	ProcessorCacheSize="131072"
 	NumberOfLogicalCPU="10"
 	NumberOfPhysicalCPU="10"
-	TotalVirtualMemory="0"
+	TotalVirtualMemory="1024"
 	TotalPhysicalMemory="32768"
 	LogicalProcessorsPerPhysical="10"
 	ProcessorClockFrequency="0.000000"
 	>
 	<Testing>
-		<StartDateTime>Nov 15 20:42 EST</StartDateTime>
-		<StartTestTime>1794793363</StartTestTime>
+		<StartDateTime>Nov 30 14:40 EST</StartDateTime>
+		<StartTestTime>1796067649</StartTestTime>
 		<TestList/>
-		<EndDateTime>Nov 15 20:42 EST</EndDateTime>
-		<EndTestTime>1794793363</EndTestTime>
+		<EndDateTime>Nov 30 14:40 EST</EndDateTime>
+		<EndTestTime>1796067649</EndTestTime>
 		<ElapsedMinutes>0</ElapsedMinutes>
 	</Testing>
 </Site>

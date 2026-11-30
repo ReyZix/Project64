@@ -32,6 +32,7 @@ std::vector<GridCoord> MovementPlanner::freeGraveyardSlots(
     PieceType type,
     float nearRow
 ) const {
+    if (!config_.useSideLanes) return {};
     bool isPawn = (type == PieceType::PAWN);
     int primaryCol, fallbackCol;
     if (pieceColor == Color::WHITE) {
@@ -78,7 +79,7 @@ std::vector<GridCoord> MovementPlanner::freeGraveyardSlots(
             return free;
         }
     }
-    return {{primaryCol, 0}};
+    return {};
 }
 
 int MovementPlanner::findPromotionPieceInReserve(
@@ -121,17 +122,18 @@ MovementPlanner::Route MovementPlanner::findRoute(
     int pieceIdx,
     Point2D dest
 ) const {
-    constexpr int kMinX = -4, kMaxX = 20, kMinY = -2, kMaxY = 18;
-    constexpr int kW = kMaxX - kMinX + 1, kH = kMaxY - kMinY + 1;
+    const int minX = config_.useSideLanes ? -3 : 1, maxX = config_.useSideLanes ? 19 : 15;
+    const int minY = config_.useSideLanes ? -1 : 1, maxY = config_.useSideLanes ? 17 : 15;
+    const int width = maxX - minX + 1, height = maxY - minY + 1;
     constexpr float kDiagMult = 4.0f, kTurnPen = 0.3f, kNudgePen = 0.8f;
     static const int kDirs[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
     const float trigger = triggerRadius();
     const float hard = hardRadius();
 
-    auto nodeId = [](int ix, int iy) { return (iy - kMinY) * kW + (ix - kMinX); };
+    auto nodeId = [=](int ix, int iy) { return (iy - minY) * width + (ix - minX); };
 
     // -1 = blocked by a piece nudging cannot clear, otherwise the number of pieces that must be nudged
-    std::vector<int8_t> edgeCache(kW * kH * 8, -2);
+    std::vector<int8_t> edgeCache(width * height * 8, -2);
     auto edgeNudges = [&](int ix, int iy, int d) -> int {
         int8_t& slot = edgeCache[nodeId(ix, iy) * 8 + d];
         if (slot != -2) return slot;
@@ -152,7 +154,13 @@ MovementPlanner::Route MovementPlanner::findRoute(
     int sx = static_cast<int>(std::lround(startPt.x * 2.0f)), sy = static_cast<int>(std::lround(startPt.y * 2.0f));
     int tx = static_cast<int>(std::lround(dest.x * 2.0f)), ty = static_cast<int>(std::lround(dest.y * 2.0f));
 
-    const int stateCount = kW * kH * 9;
+    if (sx < minX || sx > maxX || sy < minY || sy > maxY ||
+        tx < minX || tx > maxX || ty < minY || ty > maxY) {
+        Route route;
+        route.reachable = false;
+        return route;
+    }
+    const int stateCount = width * height * 9;
     std::vector<float> best(stateCount, 1e30f);
     std::vector<int> prev(stateCount, -1);
     using Entry = std::pair<float, int>;
@@ -167,7 +175,7 @@ MovementPlanner::Route MovementPlanner::findRoute(
         open.pop();
         if (cost > best[s]) continue;
         int node = s / 9, dirIn = s % 9;
-        int ix = node % kW + kMinX, iy = node / kW + kMinY;
+        int ix = node % width + minX, iy = node / width + minY;
         if (ix == tx && iy == ty) { goalState = s; break; }
         const bool isCenter = ((ix & 1) != 0) && ((iy & 1) != 0);
         const bool isCorner = ((ix & 1) == 0) && ((iy & 1) == 0);
@@ -175,7 +183,7 @@ MovementPlanner::Route MovementPlanner::findRoute(
             if (isCorner && dirIn >= 4 && d != dirIn) continue;
             if (d >= 4 && !isCenter && !(isCorner && dirIn == d)) continue;
             int nx = ix + kDirs[d][0], ny = iy + kDirs[d][1];
-            if (nx < kMinX || nx > kMaxX || ny < kMinY || ny > kMaxY) continue;
+            if (nx < minX || nx > maxX || ny < minY || ny > maxY) continue;
             int nudges = edgeNudges(ix, iy, d);
             if (nudges < 0) continue;
             float stepCost = (d >= 4 ? 0.5f * 1.41421356f * kDiagMult : 0.5f) + nudges * kNudgePen +
@@ -200,7 +208,7 @@ MovementPlanner::Route MovementPlanner::findRoute(
     std::vector<Node> nodes;
     for (int s = goalState; s >= 0; s = prev[s]) {
         int node = s / 9;
-        nodes.push_back({{(node % kW + kMinX) * 0.5f, (node / kW + kMinY) * 0.5f}, s % 9});
+        nodes.push_back({{(node % width + minX) * 0.5f, (node / width + minY) * 0.5f}, s % 9});
     }
     std::reverse(nodes.begin(), nodes.end());
     for (size_t i = 1; i + 1 < nodes.size(); ++i) {
@@ -221,17 +229,7 @@ MovementPlanner::Route MovementPlanner::planRoute(
         r.cost = std::hypot(dest.x - s.x, dest.y - s.y);
         return r;
     }
-    Route r = findRoute(pieces, pieceIdx, dest);
-    if (!r.reachable) {
-        r.cost = 1e9f;
-        r.waypoints.clear();
-        Point2D s = pieces[pieceIdx].currentPos;
-        float dx = std::fabs(dest.x - s.x), dy = std::fabs(dest.y - s.y);
-        if (dx > 1e-4f && dy > 1e-4f && std::fabs(dx - dy) > 1e-4f) {
-            r.waypoints.push_back({dest.x, s.y});
-        }
-    }
-    return r;
+    return findRoute(pieces, pieceIdx, dest);
 }
 
 MovementPlanner::GraveyardTrip MovementPlanner::chooseGraveyardTrip(
@@ -240,19 +238,18 @@ MovementPlanner::GraveyardTrip MovementPlanner::chooseGraveyardTrip(
 ) const {
     const PieceState& piece = pieces[pieceIdx];
     GraveyardTrip best;
-    bool haveBest = false;
+    best.route.reachable = false;
     for (const auto& slot : freeGraveyardSlots(pieces, piece.color, piece.type, piece.currentPos.y - 0.5f)) {
         Route route = planRoute(pieces, pieceIdx, squareCenter(slot), false);
-        if (!haveBest || route.cost < best.route.cost) {
+        if (route.reachable && (!best.route.reachable || route.cost < best.route.cost)) {
             best.slot = slot;
             best.route = route;
-            haveBest = true;
         }
     }
     return best;
 }
 
-void MovementPlanner::planPointToPointWithEdgeNudging(
+bool MovementPlanner::planPointToPointWithEdgeNudging(
     std::vector<PieceState>& pieces,
     int movingPieceIdx,
     Point2D destPt,
@@ -268,7 +265,15 @@ void MovementPlanner::planPointToPointWithEdgeNudging(
     std::vector<Point2D> path = {startPt};
     path.insert(path.end(), waypoints.begin(), waypoints.end());
     path.push_back(destPt);
-    if (path.size() == 2 && std::hypot(destPt.x - startPt.x, destPt.y - startPt.y) < 1e-4f) return;
+    if (path.size() == 2 && std::hypot(destPt.x - startPt.x, destPt.y - startPt.y) < 1e-4f) return true;
+
+    const auto hasClearance = [&](int moving, Point2D from, Point2D to) {
+        for (size_t i = 0; i < pieces.size(); ++i) {
+            if (static_cast<int>(i) != moving &&
+                pointToSegmentDistance(pieces[i].currentPos, from, to) < minClearance) return false;
+        }
+        return true;
+    };
 
     // 1. Identify any pieces within clearance of any leg of the path
     std::vector<NudgedPieceRecord> nudgedList;
@@ -346,6 +351,7 @@ void MovementPlanner::planPointToPointWithEdgeNudging(
 
     // 2. Nudge blocking pieces to the edge of their squares
     for (const auto& rec : nudgedList) {
+        if (!hasClearance(rec.pieceIndex, rec.originalCenter, rec.nudgedPos)) return false;
         cmds.push_back({CommandAction::TRAVEL_MAGNET_OFF, carriagePos, rec.originalCenter, "Travel to blocking piece"});
         cmds.push_back({CommandAction::MAGNET_ON, rec.originalCenter, rec.originalCenter, "Engage magnet on blocker"});
         cmds.push_back({CommandAction::MOVE_PIECE_STRAIGHT, rec.originalCenter, rec.nudgedPos, "Nudge piece to square edge for clearance"});
@@ -358,6 +364,7 @@ void MovementPlanner::planPointToPointWithEdgeNudging(
     cmds.push_back({CommandAction::TRAVEL_MAGNET_OFF, carriagePos, startPt, "Travel to active piece"});
     cmds.push_back({CommandAction::MAGNET_ON, startPt, startPt, "Engage magnet on active piece"});
     for (size_t leg = 0; leg + 1 < path.size(); ++leg) {
+        if (!hasClearance(movingPieceIdx, path[leg], path[leg + 1])) return false;
         cmds.push_back({CommandAction::MOVE_PIECE_STRAIGHT, path[leg], path[leg + 1], moveLabel});
     }
     cmds.push_back({CommandAction::MAGNET_OFF, destPt, destPt, "Release active piece at destination"});
@@ -366,6 +373,7 @@ void MovementPlanner::planPointToPointWithEdgeNudging(
 
     // 4. Restore nudged pieces from the edge of their square back to square center (in reverse order)
     for (auto it = nudgedList.rbegin(); it != nudgedList.rend(); ++it) {
+        if (!hasClearance(it->pieceIndex, it->nudgedPos, it->originalCenter)) return false;
         cmds.push_back({CommandAction::TRAVEL_MAGNET_OFF, carriagePos, it->nudgedPos, "Return to nudged piece"});
         cmds.push_back({CommandAction::MAGNET_ON, it->nudgedPos, it->nudgedPos, "Engage magnet on nudged piece"});
         cmds.push_back({CommandAction::MOVE_PIECE_STRAIGHT, it->nudgedPos, it->originalCenter, "Restore piece from square edge to center"});
@@ -373,12 +381,14 @@ void MovementPlanner::planPointToPointWithEdgeNudging(
         carriagePos = it->originalCenter;
         pieces[it->pieceIndex].currentPos = it->originalCenter;
     }
+    return true;
 }
 
 std::vector<GantryCommand> MovementPlanner::planMove(
-    std::vector<PieceState>& pieces,
+    std::vector<PieceState>& currentPieces,
     const MoveRequest& move
 ) {
+    auto pieces = currentPieces;
     std::vector<GantryCommand> cmds;
     Point2D carriagePos = squareCenter(move.from);
 
@@ -404,14 +414,15 @@ std::vector<GantryCommand> MovementPlanner::planMove(
         }
         if (capIdx >= 0) {
             GraveyardTrip trip = chooseGraveyardTrip(pieces, capIdx);
+            if (!trip.route.reachable) return {};
             Point2D gravePt = squareCenter(trip.slot);
-            planPointToPointWithEdgeNudging(
+            if (!planPointToPointWithEdgeNudging(
                 pieces, capIdx, gravePt, cmds, carriagePos,
                 "Escort captured piece to side graveyard slot",
                 trip.route.waypoints
-            );
+            )) return {};
             pieces[capIdx].square = trip.slot;
-        }
+        } else return {};
     }
 
     // Step B: Execute Primary Piece Move. A promoting pawn also travels to the last rank;
@@ -420,10 +431,11 @@ std::vector<GantryCommand> MovementPlanner::planMove(
     {
         bool isKnight = (pieces[movingIdx].type == PieceType::KNIGHT);
         Route route = planRoute(pieces, movingIdx, destPt, !isKnight);
-        planPointToPointWithEdgeNudging(
+        if (!route.reachable) return {};
+        if (!planPointToPointWithEdgeNudging(
             pieces, movingIdx, destPt, cmds, carriagePos,
             isKnight ? "Move knight along X/Y legs" : "Move active piece", route.waypoints
-        );
+        )) return {};
         pieces[movingIdx].square = move.to;
     }
 
@@ -439,23 +451,25 @@ std::vector<GantryCommand> MovementPlanner::planMove(
         if (rookIdx >= 0) {
             Point2D rookDest = squareCenter(move.rookTo);
             Route rookRoute = planRoute(pieces, rookIdx, rookDest, true);
-            planPointToPointWithEdgeNudging(
+            if (!rookRoute.reachable) return {};
+            if (!planPointToPointWithEdgeNudging(
                 pieces, rookIdx, rookDest, cmds, carriagePos,
                 "Castle: Move Rook past King", rookRoute.waypoints
-            );
+            )) return {};
             pieces[rookIdx].square = move.rookTo;
-        }
+        } else return {};
     }
 
     // Step D: Handle Pawn Promotion
     if (move.isPromotion) {
         // 1. Move the promoted pawn from the promotion square to the cheapest outer Pawn Graveyard slot
         GraveyardTrip pawnTrip = chooseGraveyardTrip(pieces, movingIdx);
-        planPointToPointWithEdgeNudging(
+        if (!pawnTrip.route.reachable) return {};
+        if (!planPointToPointWithEdgeNudging(
             pieces, movingIdx, squareCenter(pawnTrip.slot), cmds, carriagePos,
             "Promotion: Escort promoted pawn to outer pawn slot",
             pawnTrip.route.waypoints
-        );
+        )) return {};
         pieces[movingIdx].square = pawnTrip.slot;
 
         // 2. Fetch the closest matching piece from the reserve columns, via the transit lanes if cheaper
@@ -464,15 +478,17 @@ std::vector<GantryCommand> MovementPlanner::planMove(
         );
         if (promoIdx >= 0) {
             Route route = planRoute(pieces, promoIdx, destPt, false);
-            planPointToPointWithEdgeNudging(
+            if (!route.reachable) return {};
+            if (!planPointToPointWithEdgeNudging(
                 pieces, promoIdx, destPt, cmds, carriagePos,
                 "Promotion: Deliver promoted piece from reserve slot",
                 route.waypoints
-            );
+            )) return {};
             pieces[promoIdx].square = move.to;
-        }
+        } else return {};
     }
 
+    currentPieces.swap(pieces);
     return cmds;
 }
 

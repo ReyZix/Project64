@@ -58,7 +58,7 @@ bool validSquare(const char* square) {
          square[1] >= '1' && square[1] <= '8';
 }
 
-// Checks message shape only. chess.js in the app checks chess legality.
+// Checks message shape. The app checks chess legality.
 bool validMoveText(const char* text, size_t length) {
   if (length != 4 && length != 5) return false;
   if (!validSquare(text) || !validSquare(text + 2)) return false;
@@ -125,6 +125,17 @@ void startSimulatedMotion(GantryStatus status) {
   reportStatus(status);
 }
 
+void simulateMove(const char* move, const char* source) {
+  if (gantryStatus != IDLE) {
+    Serial.println("Move ignored: wait for IDLE.");
+    return;
+  }
+  Serial.printf("%s move received: %s\n", source, move);
+  Serial.printf("SIMULATED motor: travel to %.2s, pick up, carry to %.2s, release.\n",
+                move, move + 2);
+  startSimulatedMotion(MOVING);
+}
+
 void processEvent(const IncomingEvent& event) {
   if (event.type == INVALID_EVENT) {
     simulatedMotionActive = false;
@@ -147,20 +158,21 @@ void processEvent(const IncomingEvent& event) {
     }
     return;
   }
-  if (gantryStatus != IDLE) {
-    Serial.println("Move ignored: gantry is not IDLE. App should send one move at a time.");
-    return;
-  }
-  Serial.print("App move received: ");
-  Serial.println(event.move);
-  Serial.println("SIMULATED movement only. Replace this call with the real motion executor later.");
-  startSimulatedMotion(MOVING);
+  simulateMove(event.move, "App");
 }
 
 void processSerialLine(const char* line) {
+  if (strncmp(line, "move ", 5) == 0 && validMoveText(line + 5, strlen(line + 5))) {
+    if (phoneConnected.load()) {
+      Serial.println("Disconnect the phone before simulating an outgoing move over USB.");
+      return;
+    }
+    simulateMove(line + 5, "USB");
+    return;
+  }
   if (strncmp(line, "board ", 6) != 0 ||
       !validMoveText(line + 6, strlen(line + 6))) {
-    Serial.println("Use: board e2e4   (or board e7e8q for promotion).");
+    Serial.println("Use: move e2e4 without the app, or board e7e5 with the app.");
     return;
   }
   if (!phoneConnected.load() || gantryStatus != IDLE) {
@@ -170,7 +182,7 @@ void processSerialLine(const char* line) {
   const char* move = line + 6;
   boardCharacteristic->setValue(reinterpret_cast<uint8_t*>(const_cast<char*>(move)), strlen(move));
   boardCharacteristic->notify();
-  Serial.print("SIMULATED player move sent over CB01: ");
+  Serial.print("SIMULATED sensor move sent over CB01: ");
   Serial.println(move);
 }
 
@@ -211,9 +223,9 @@ void setup() {
   advertising->addServiceUUID(SERVICE_UUID); // Required by the app's scan filter.
   advertising->setScanResponse(true);
   advertising->start();
-  Serial.println("Project64 BLE ready. USB-only communication test, no physical movement.");
+  Serial.println("Project64 BLE ready. Motor motion is simulated in Serial Monitor.");
   Serial.println("In the app: Settings > BLE > Project64 > Connect.");
-  Serial.println("To simulate a player move, type: board e2e4 (Newline enabled).");
+  Serial.println("USB only: move e2e4. Simulated sensor event with app connected: board e7e5.");
 }
 
 void loop() {

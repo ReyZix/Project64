@@ -74,9 +74,36 @@ static void P64Main(dispatch_block_t b) { if (NSThread.isMainThread) b(); else d
 - (void)centralManager:(CBCentralManager *)central didFailToConnectPeripheral:(CBPeripheral *)p error:(NSError *)e { if(central==self.manager && p==self.peripheral && self.connectCompletion && self.connectionStatus==P64ConnectionConnecting) [self fail:e ?: P64Err(@"Bluetooth connection failed")]; }
 - (void)centralManager:(CBCentralManager *)central didDisconnectPeripheral:(CBPeripheral *)p error:(NSError *)e { if(central==self.manager && p==self.peripheral) [self fail:e ?: P64Err(@"Bluetooth disconnected")]; }
 - (void)peripheral:(CBPeripheral *)p didDiscoverServices:(NSError *)e { if(p!=self.peripheral)return; if(e || !p.services.count) { [self fail:e ?: P64Err(@"Service missing")]; return; } for(CBService *s in p.services) if([s.UUID isEqual:[self uuid:@"CB00"]]) { [p discoverCharacteristics:@[[self uuid:@"CB01"],[self uuid:@"CB02"],[self uuid:@"CB03"],[self uuid:@"CB04"]] forService:s]; return; } [self fail:P64Err(@"Service missing")]; }
-- (void)peripheral:(CBPeripheral *)p didDiscoverCharacteristicsForService:(CBService *)s error:(NSError *)e { if(p!=self.peripheral)return; if(e) { [self fail:e]; return; } for(CBCharacteristic *c in s.characteristics) { if([c.UUID isEqual:[self uuid:@"CB01"]]) self.boardChar=c; else if([c.UUID isEqual:[self uuid:@"CB02"]]) self.moveChar=c; else if([c.UUID isEqual:[self uuid:@"CB03"]]) self.statusChar=c; else if([c.UUID isEqual:[self uuid:@"CB04"]]) self.commandChar=c; } if(!self.boardChar || !self.moveChar || !self.statusChar || !self.commandChar || !(self.moveChar.properties & CBCharacteristicPropertyWrite) || !(self.commandChar.properties & CBCharacteristicPropertyWrite) || !(self.boardChar.properties & CBCharacteristicPropertyNotify) || !(self.statusChar.properties & CBCharacteristicPropertyNotify)) { [self fail:P64Err(@"Required Bluetooth characteristics unavailable")]; return; } [p setNotifyValue:YES forCharacteristic:self.boardChar]; [p setNotifyValue:YES forCharacteristic:self.statusChar]; }
-- (void)peripheral:(CBPeripheral *)p didUpdateNotificationStateForCharacteristic:(CBCharacteristic *)c error:(NSError *)e { if(p!=self.peripheral)return; if(e || !c.isNotifying) { NSUInteger g=self.generation; if(c==self.statusChar && self.connectionStatus==P64ConnectionConnected) [self gantry:P64GantryError]; if(g==self.generation) [self fail:e ?: P64Err(@"Bluetooth notifications unavailable")]; return; } if(self.boardChar.isNotifying && self.statusChar.isNotifying && self.connectCompletion) { NSUInteger g=self.generation; [self setLink:P64ConnectionConnected]; if(g!=self.generation) return; [self finishConnect:nil]; if(g!=self.generation || p!=self.peripheral) return; if(self.statusChar.properties & CBCharacteristicPropertyRead) [p readValueForCharacteristic:self.statusChar]; } }
-- (void)peripheral:(CBPeripheral *)p didUpdateValueForCharacteristic:(CBCharacteristic *)c error:(NSError *)e { if(p!=self.peripheral)return; if(c==self.statusChar && e) { [self gantry:P64GantryError]; return; } if(e)return; if(c==self.boardChar) [self board:c.value]; else if(c==self.statusChar) { const uint8_t *b=(const uint8_t *)c.value.bytes; [self gantry:c.value.length==1 ? P64Status(b[0]) : P64GantryError]; } }
+- (void)peripheral:(CBPeripheral *)p didDiscoverCharacteristicsForService:(CBService *)s error:(NSError *)e { if(p!=self.peripheral)return; if(e) { [self fail:e]; return; } for(CBCharacteristic *c in s.characteristics) { if([c.UUID isEqual:[self uuid:@"CB01"]]) self.boardChar=c; else if([c.UUID isEqual:[self uuid:@"CB02"]]) self.moveChar=c; else if([c.UUID isEqual:[self uuid:@"CB03"]]) self.statusChar=c; else if([c.UUID isEqual:[self uuid:@"CB04"]]) self.commandChar=c; } if(!self.boardChar || !self.moveChar || !self.statusChar || !self.commandChar || !(self.moveChar.properties & CBCharacteristicPropertyWrite) || !(self.commandChar.properties & CBCharacteristicPropertyWrite) || !(self.boardChar.properties & CBCharacteristicPropertyNotify) || !(self.statusChar.properties & CBCharacteristicPropertyNotify) || !(self.statusChar.properties & CBCharacteristicPropertyRead)) { [self fail:P64Err(@"Required Bluetooth characteristics unavailable")]; return; } [p setNotifyValue:YES forCharacteristic:self.boardChar]; [p setNotifyValue:YES forCharacteristic:self.statusChar]; }
+- (void)peripheral:(CBPeripheral *)p didUpdateNotificationStateForCharacteristic:(CBCharacteristic *)c error:(NSError *)e {
+    if (p != self.peripheral) return;
+    if (e || !c.isNotifying) {
+        NSUInteger g = self.generation;
+        if (c == self.statusChar && self.connectionStatus == P64ConnectionConnected) [self gantry:P64GantryError];
+        if (g == self.generation) [self fail:e ?: P64Err(@"Bluetooth notifications unavailable")];
+        return;
+    }
+    if (self.boardChar.isNotifying && self.statusChar.isNotifying && self.connectCompletion) {
+        [p readValueForCharacteristic:self.statusChar];
+    }
+}
+- (void)peripheral:(CBPeripheral *)p didUpdateValueForCharacteristic:(CBCharacteristic *)c error:(NSError *)e {
+    if (p != self.peripheral) return;
+    if (c == self.statusChar) {
+        if (e && self.connectCompletion) { [self fail:e]; return; }
+        const uint8_t *bytes = (const uint8_t *)c.value.bytes;
+        P64GantryStatus status = !e && c.value.length == 1 ? P64Status(bytes[0]) : P64GantryError;
+        NSUInteger g = self.generation;
+        [self gantry:status];
+        if (g == self.generation && self.connectCompletion &&
+            self.boardChar.isNotifying && self.statusChar.isNotifying) {
+            [self setLink:P64ConnectionConnected];
+            if (g == self.generation) [self finishConnect:nil];
+        }
+    } else if (!e && c == self.boardChar && self.connectionStatus == P64ConnectionConnected) {
+        [self board:c.value];
+    }
+}
 - (void)peripheral:(CBPeripheral *)p didWriteValueForCharacteristic:(CBCharacteristic *)c error:(NSError *)e { if(p!=self.peripheral)return; void (^done)(NSError *)=nil; if(c==self.moveChar) { done=self.moveCompletion; self.moveCompletion=nil; } else if(c==self.commandChar) { done=self.commandCompletion; self.commandCompletion=nil; } if(done)done(e); }
 - (void)write:(NSData *)data characteristic:(CBCharacteristic *)characteristic completion:(void (^)(NSError *))completion { BOOL move=characteristic && characteristic==self.moveChar; BOOL command=characteristic && characteristic==self.commandChar; if(self.connectionStatus!=P64ConnectionConnected || (!move && !command) || (move ? self.moveCompletion!=nil : self.commandCompletion!=nil)) { completion(P64Err(@"Bluetooth disconnected or busy")); return; } NSUInteger writeID; if(move) { self.moveCompletion=completion; writeID=++self.moveWriteID; } else { self.commandCompletion=completion; writeID=++self.commandWriteID; } NSUInteger g=self.generation; [self.peripheral writeValue:data forCharacteristic:characteristic type:CBCharacteristicWriteWithResponse]; dispatch_after(dispatch_time(DISPATCH_TIME_NOW,10*NSEC_PER_SEC),dispatch_get_main_queue(),^{ BOOL pending=move ? (writeID==self.moveWriteID && self.moveCompletion!=nil) : (writeID==self.commandWriteID && self.commandCompletion!=nil); if(g==self.generation && pending) [self fail:P64Err(@"Bluetooth write timed out")]; }); }
 - (void)sendMove:(NSString *)move completion:(void (^)(NSError *))completion { P64Main(^{ if(!P64Move(move)) { completion(P64Err(@"Invalid move")); return; } [self write:[move dataUsingEncoding:NSASCIIStringEncoding] characteristic:self.moveChar completion:completion]; }); }

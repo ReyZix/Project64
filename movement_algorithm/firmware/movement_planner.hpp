@@ -47,6 +47,7 @@ struct DimensionsConfig {
     float maxEdgeNudgeRatio = 0.34f;  // Max offset from square center (in square units, < 0.5 - r/S)
     float gantryTravelSpeedMmS = 80.0f;
     float gantryCarrySpeedMmS = 45.0f;
+    bool useSideLanes = true;
 };
 
 struct Point2D {
@@ -112,8 +113,8 @@ public:
     }
 
     /**
-     * Plans a complete sequence of collision-free gantry & electromagnet commands
-     * for any chess move (including Knights, Bishops, Captures, Castling, and Promotions).
+     * Plans the gantry and electromagnet commands. An empty result leaves pieces
+     * unchanged and means the move could not be planned.
      */
     std::vector<GantryCommand> planMove(
         std::vector<PieceState>& pieces,
@@ -185,7 +186,7 @@ private:
     // Moves a single piece from its current position to destPt along `waypoints` (empty = straight line),
     // automatically nudging blocking pieces to the safe edge/corner of their squares and restoring them
     // once the piece passes.
-    void planPointToPointWithEdgeNudging(
+    bool planPointToPointWithEdgeNudging(
         std::vector<PieceState>& pieces,
         int movingPieceIdx,
         Point2D destPt,

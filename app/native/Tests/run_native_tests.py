@@ -149,12 +149,17 @@ class Handler(BaseHTTPRequestHandler):
                         "initialFen": "startpos", "white": {"id": "tester", "name": "Tester"},
                         "black": {"id": "opponent", "name": "Opponent"},
                         "state": {"type": "gameState", "moves": "", "status": "started", "wtime": 600000, "btime": 600000}}
+                if game["id"] == "ble-demo":
+                    game["white"], game["black"] = game["black"], game["white"]
                 self.send_response(200)
                 self.send_header("Content-Type", "application/x-ndjson")
                 self.send_header("Connection", "close")
                 self.end_headers()
                 self.close_connection = True
                 self.wfile.write(json.dumps(game).encode() + b"\n")
+                if game["id"] == "ble-demo":
+                    state = dict(game["state"], moves="e2e4")
+                    self.wfile.write(json.dumps(state).encode() + b"\n")
                 self.wfile.flush()
                 while True:
                     time.sleep(0.2)

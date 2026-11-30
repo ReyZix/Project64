@@ -116,6 +116,8 @@ BLE communication has been tested in both directions using an iPhone and the ESP
 
 Physical movement is currently simulated in the ESP32 demonstration firmware. Simulated physical-board moves can be entered through the Arduino Serial Monitor for testing.
 
+To exercise a positional servo separately over USB, see the [ESP32 servo bench test](hardware/firmware/Project64_Servo_Bench/README.md).
+
 ### Movement Planner
 
 The project includes a C++ movement planner for the physical chessboard. The movement planner converts a chess move into the gantry and electromagnet commands that will eventually be used to physically move a chess piece.

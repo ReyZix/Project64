@@ -1,8 +1,9 @@
 {
+	"archive" : {},
 	"artifacts" : 
 	[
 		{
-			"path" : "NativeFlowTests"
+			"path" : "libProject64Session.a"
 		}
 	],
 	"backtrace" : 1,
@@ -10,7 +11,7 @@
 	{
 		"commands" : 
 		[
-			"add_executable",
+			"add_library",
 			"target_link_libraries",
 			"target_compile_options"
 		],
@@ -26,13 +27,7 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 38,
-				"parent" : 0
-			},
-			{
-				"command" : 1,
-				"file" : 0,
-				"line" : 39,
+				"line" : 31,
 				"parent" : 0
 			},
 			{
@@ -42,15 +37,9 @@
 				"parent" : 0
 			},
 			{
-				"command" : 1,
-				"file" : 0,
-				"line" : 30,
-				"parent" : 0
-			},
-			{
 				"command" : 2,
 				"file" : 0,
-				"line" : 41,
+				"line" : 32,
 				"parent" : 0
 			}
 		]
@@ -64,7 +53,15 @@
 	[
 		{
 			"backtrace" : 2,
-			"id" : "Project64Session::@6890427a1f51a3e7e1df"
+			"id" : "Project64Chess::@6890427a1f51a3e7e1df"
+		},
+		{
+			"backtrace" : 2,
+			"id" : "Project64Stockfish::@6890427a1f51a3e7e1df"
+		},
+		{
+			"backtrace" : 2,
+			"id" : "Project64Services::@6890427a1f51a3e7e1df"
 		}
 	],
 	"compileGroups" : 
@@ -76,12 +73,8 @@
 					"fragment" : "-g -std=c++17 -arch arm64"
 				},
 				{
-					"backtrace" : 5,
+					"backtrace" : 3,
 					"fragment" : "-fobjc-arc"
-				},
-				{
-					"backtrace" : 5,
-					"fragment" : "-UNDEBUG"
 				}
 			],
 			"includes" : 
@@ -110,81 +103,65 @@
 	[
 		{
 			"backtrace" : 2,
+			"id" : "Project64Chess::@6890427a1f51a3e7e1df"
+		},
+		{
+			"backtrace" : 2,
 			"id" : "Project64Stockfish::@6890427a1f51a3e7e1df"
 		},
+		{
+			"backtrace" : 2,
+			"id" : "Project64Services::@6890427a1f51a3e7e1df"
+		}
+	],
+	"id" : "Project64Session::@6890427a1f51a3e7e1df",
+	"interfaceCompileDependencies" : 
+	[
 		{
 			"backtrace" : 2,
 			"id" : "Project64Chess::@6890427a1f51a3e7e1df"
 		},
 		{
 			"backtrace" : 2,
-			"id" : "Project64Services::@6890427a1f51a3e7e1df"
+			"id" : "Project64Stockfish::@6890427a1f51a3e7e1df"
 		},
 		{
 			"backtrace" : 2,
-			"id" : "Project64Session::@6890427a1f51a3e7e1df"
+			"id" : "Project64Services::@6890427a1f51a3e7e1df"
 		}
 	],
-	"id" : "NativeFlowTests::@6890427a1f51a3e7e1df",
-	"link" : 
-	{
-		"commandFragments" : 
-		[
-			{
-				"fragment" : "-g",
-				"role" : "flags"
-			},
-			{
-				"fragment" : "-Wl,-search_paths_first -Wl,-headerpad_max_install_names",
-				"role" : "flags"
-			},
-			{
-				"backtrace" : 2,
-				"fragment" : "libProject64Session.a",
-				"role" : "libraries"
-			},
-			{
-				"backtrace" : 3,
-				"fragment" : "libProject64Stockfish.a",
-				"role" : "libraries"
-			},
-			{
-				"backtrace" : 3,
-				"fragment" : "libProject64Chess.a",
-				"role" : "libraries"
-			},
-			{
-				"backtrace" : 3,
-				"fragment" : "libProject64Services.a",
-				"role" : "libraries"
-			},
-			{
-				"backtrace" : 4,
-				"fragment" : "-framework Foundation",
-				"role" : "libraries"
-			},
-			{
-				"backtrace" : 4,
-				"fragment" : "-framework CoreBluetooth",
-				"role" : "libraries"
-			},
-			{
-				"backtrace" : 4,
-				"fragment" : "-framework Security",
-				"role" : "libraries"
-			}
-		],
-		"language" : "CXX"
-	},
+	"interfaceLinkLibraries" : 
+	[
+		{
+			"backtrace" : 2,
+			"id" : "Project64Chess::@6890427a1f51a3e7e1df"
+		},
+		{
+			"backtrace" : 2,
+			"id" : "Project64Stockfish::@6890427a1f51a3e7e1df"
+		},
+		{
+			"backtrace" : 2,
+			"id" : "Project64Services::@6890427a1f51a3e7e1df"
+		}
+	],
 	"linkLibraries" : 
 	[
 		{
 			"backtrace" : 2,
-			"id" : "Project64Session::@6890427a1f51a3e7e1df"
+			"id" : "Project64Chess::@6890427a1f51a3e7e1df"
+		},
+		{
+			"backtrace" : 2,
+			"id" : "Project64Stockfish::@6890427a1f51a3e7e1df"
+		},
+		{
+			"backtrace" : 2,
+			"id" : "Project64Services::@6890427a1f51a3e7e1df"
 		}
 	],
-	"name" : "NativeFlowTests",
-	"nameOnDisk" : "NativeFlowTests",
+	"name" : "Project64Session",
+	"nameOnDisk" : "libProject64Session.a",
 	"paths" : 
 	{
 		"build" : ".",
@@ -209,9 +186,9 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "Tests/NativeFlowTests.mm",
+			"path" : "App/P64GameSession.mm",
 			"sourceGroupIndex" : 0
 		}
 	],
-	"type" : "EXECUTABLE"
+	"type" : "STATIC_LIBRARY"
 }
