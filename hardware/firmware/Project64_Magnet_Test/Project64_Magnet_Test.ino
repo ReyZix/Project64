@@ -2,8 +2,8 @@
 #include <cstring>
 
 // Connect to the input of a 3.3 V-compatible, active-high MOSFET switch.
-constexpr uint8_t MAGNET_PIN = 21;
-constexpr unsigned long TEST_PULSE_MS = 2000;
+constexpr uint8_t MAGNET_PIN = 23;
+constexpr unsigned long TEST_PULSE_MS = 10000;
 
 bool magnetOn = false;
 unsigned long switchedOnAt = 0;
@@ -25,7 +25,7 @@ void handleCommand(const char* line) {
     switchedOnAt = millis();
     digitalWrite(MAGNET_PIN, HIGH);
     magnetOn = true;
-    Serial.println("Magnet output on for 2 seconds.");
+    Serial.println("Magnet output on for 10 seconds.");
   } else {
     Serial.println("Use: mag on or mag off");
   }
