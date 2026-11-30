@@ -9,11 +9,17 @@
 #include <atomic>
 #include <cstring>
 
+#include "hall_move_monitor.h"
+
 constexpr char SERVICE_UUID[] = "0000cb00-0000-1000-8000-00805f9b34fb";
 constexpr char BOARD_UUID[]   = "0000cb01-0000-1000-8000-00805f9b34fb";
 constexpr char MOVE_UUID[]    = "0000cb02-0000-1000-8000-00805f9b34fb";
 constexpr char STATUS_UUID[]  = "0000cb03-0000-1000-8000-00805f9b34fb";
 constexpr char COMMAND_UUID[] = "0000cb04-0000-1000-8000-00805f9b34fb";
+
+constexpr bool USE_REAL_HALL_SENSORS = false;
+constexpr int HALL_E2_PIN = 32;
+constexpr int HALL_E3_PIN = 33;
 
 enum GantryStatus : uint8_t { IDLE = 0, MOVING = 1, HOMING = 2, ERROR_STATE = 3 };
 enum EventType : uint8_t { MOVE_EVENT, SYSTEM_EVENT, INVALID_EVENT };
@@ -38,6 +44,7 @@ char serialLine[40];
 size_t serialLength = 0;
 bool serialOverflow = false;
 uint32_t lastHeartbeatAt = 0;
+HallMoveMonitor hallMonitor;
 
 const char* resetReasonName(esp_reset_reason_t reason) {
   switch (reason) {
@@ -161,6 +168,18 @@ void processEvent(const IncomingEvent& event) {
   simulateMove(event.move, "App");
 }
 
+bool sendBoardMove(const char* move) {
+  if (!phoneConnected.load() || gantryStatus != IDLE) return false;
+  boardCharacteristic->setValue(reinterpret_cast<uint8_t*>(const_cast<char*>(move)), strlen(move));
+  boardCharacteristic->notify();
+  return true;
+}
+
+void updateHallSensors() {
+  const char* move = hallMonitor.update(HALL_E2_PIN, HALL_E3_PIN);
+  if (move && sendBoardMove(move)) Serial.printf("HALL move sent over CB01: %s\n", move);
+}
+
 void processSerialLine(const char* line) {
   if (strncmp(line, "move ", 5) == 0 && validMoveText(line + 5, strlen(line + 5))) {
     if (phoneConnected.load()) {
@@ -175,19 +194,22 @@ void processSerialLine(const char* line) {
     Serial.println("Use: move e2e4 without the app, or board e7e5 with the app.");
     return;
   }
-  if (!phoneConnected.load() || gantryStatus != IDLE) {
+  const char* move = line + 6;
+  if (!sendBoardMove(move)) {
     Serial.println("Board event not sent: connect phone and wait for IDLE first.");
     return;
   }
-  const char* move = line + 6;
-  boardCharacteristic->setValue(reinterpret_cast<uint8_t*>(const_cast<char*>(move)), strlen(move));
-  boardCharacteristic->notify();
   Serial.print("SIMULATED sensor move sent over CB01: ");
   Serial.println(move);
 }
 
 void setup() {
   Serial.begin(115200);
+  if (USE_REAL_HALL_SENSORS) {
+    pinMode(HALL_E2_PIN, INPUT);
+    pinMode(HALL_E3_PIN, INPUT);
+    Serial.println("Hall sensors enabled: e2 on GPIO 32, e3 on GPIO 33.");
+  }
   delay(300);
   Serial.println("\n=== PROJECT64 BLE DIAGNOSTIC V2 START ===");
   esp_reset_reason_t resetReason = esp_reset_reason();
@@ -250,6 +272,7 @@ void loop() {
     Serial.println("SIMULATED movement/homing complete. Physical position was not verified.");
     reportStatus(IDLE);
   }
+  if (USE_REAL_HALL_SENSORS) updateHallSensors();
  
   if (phoneConnected.load() && millis() - lastStatusAt >= 1000) {
     lastStatusAt = millis();
